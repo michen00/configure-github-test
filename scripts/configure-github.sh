@@ -102,7 +102,7 @@ echo "Missing from $REPO:"
 [ "$merging" = true ] || need merging "auto-merge and squash merging"
 
 approvals=$(api "repos/$REPO/actions/permissions/workflow" --jq .can_approve_pull_request_reviews)
-[ "$approvals" = true ] || need approvals "permission for GitHub Actions to approve pull requests"
+[ "$approvals" = true ] || need approvals "permission for GitHub Actions to approve pull requests (with it, anyone who can push a branch can have a workflow approve their own)"
 
 labels=$(api --paginate "repos/$REPO/labels" --jq '.[].name')
 grep -qixF -- "$KILL_SWITCH" <<< "$labels" || need label "the label '$KILL_SWITCH'"

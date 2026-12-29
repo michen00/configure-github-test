@@ -57,3 +57,4 @@ updates:
       # default-days only: GitHub rejects the semver-* keys for this ecosystem,
       # and an invalid key silently drops this whole entry.
       default-days: 7
+# Changed so that Dependabot checks again at once.
