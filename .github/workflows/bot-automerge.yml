@@ -1,0 +1,28 @@
+---
+name: Bot auto-merge
+
+# A public repository needs an Actions policy that allows `pull_request_target` for this
+# file. GitHub blocks that event there by default, and every run then fails at startup.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  bot-automerge:
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    # yamllint disable-line rule:line-length
+    uses: michen00/bot-automerge/.github/workflows/bot-automerge.yml@6cdf6c1b323c9415dcdae400c0599692cf19e517 # v0.1.0
+    with:
+      trusted-bots: '["dependabot[bot]", "pre-commit-ci[bot]"]'
+      required-checks: ${{ vars.BOT_AUTOMERGE_REQUIRED_CHECKS }}
+      app-client-id: ${{ vars.APP_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.APP_PRIVATE_KEY }}

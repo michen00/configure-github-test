@@ -1,0 +1,110 @@
+---
+name: PR mechanical checks
+
+# The deterministic gate on a pull request's prose. Errors block; warnings are printed
+# but do not fail the job, per the rule that a tool's action may not exceed the certainty
+# of its detection. Each check runs whatever the other did, so one round reports every
+# class of problem rather than the first; the final step is what turns any error -- or
+# any check that did not run at all -- into a red job.
+#
+# This closes a real gap: gitlint runs at the commit-msg stage on a machine that has
+# hooks installed, so it never sees the pull request title -- which, under squash merge,
+# is the subject that lands on the default branch with " (#N)" appended.
+#
+# michen00/pr-checks checks the title, and skips a bot-authored pull request, whose
+# tool-generated title keeps its own format. The commit-subject check is this
+# repository's own; it skips bot-authored commits from the inside.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+# Read-only, and deliberately so. This job executes pull-request-authored code: the
+# checkout below takes no `ref:`, so a pull_request run resolves the PR's own merge
+# tree. It therefore holds no scope worth capturing. Anything that needs to write --
+# posting the findings as a comment, for instance -- belongs in a separate
+# workflow_run-triggered workflow, whose definition GitHub takes from the default
+# branch rather than from the pull request. Splitting into a second *job* here would
+# protect nothing, because the same author writes that job too; the protection comes
+# from the trigger.
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-mechanical-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The maximum for the PR title and every commit subject, counted as typed: a
+      # positive whole number, or 'off' to leave the length unchecked.
+      SUBJECT_MAX_LENGTH: '50'
+    steps:
+      # persist-credentials is left at its default, deliberately: the "Check commit
+      # subjects" step runs `git fetch origin`, which needs the credential this
+      # checkout persists.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The commit-subject check is pure standard library, so a bare interpreter is all
+      # it needs, and pr-checks runs on the same one.
+      # Deliberately NOT `uv sync`: resolving the pull request's own dependency
+      # metadata to run the gate that judges it is work with a downside and no upside.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Check PR title
+        id: pr
+        continue-on-error: true
+        uses: michen00/pr-checks@79cb9a35cd4ecd3ae5660471d2e950d892e4a888 # v0.5.4
+        with:
+          max-length: ${{ env.SUBJECT_MAX_LENGTH }}
+          check-body: 'false'
+          upload-findings: 'false'
+      - name: Check commit subjects
+        id: commits
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git fetch --quiet origin "$BASE_REF"
+          python -m checks.check_commit_messages "origin/${BASE_REF}..HEAD"
+      # continue-on-error above lets both run; this is what makes the job red. Reading
+      # the outcomes through env: keeps the run block free of ${{ }} interpolation.
+      #
+      # Each outcome is measured against `success` rather than against `failure`.
+      # continue-on-error covers a check that ran and reported; it does nothing for one
+      # that never ran, and a step that never ran reports `skipped`. Comparing against
+      # `failure` alone would let this step announce a clean job for one whose checks
+      # had all been skipped by an earlier step's hard failure.
+      - name: Fail if any check did not pass
+        if: always()
+        env:
+          PR_OUTCOME: ${{ steps.pr.outcome }}
+          COMMITS_OUTCOME: ${{ steps.commits.outcome }}
+        run: |
+          set -euo pipefail
+          # A skipped check never ran, so its own log has nothing to fix; the failure
+          # is in an earlier step.
+          bad=0
+          report() {
+            bad=1
+            if [ "$2" = skipped ]; then
+              echo "::error::'$1' did not run: an earlier step failed; open that one"
+            else
+              echo "::error::'$1' did not pass ($2): open it for what to fix"
+            fi
+          }
+          if [ "$PR_OUTCOME" != success ]; then
+            report 'Check PR title' "$PR_OUTCOME"
+          fi
+          if [ "$COMMITS_OUTCOME" != success ]; then
+            report 'Check commit subjects' "$COMMITS_OUTCOME"
+          fi
+          if [ "$bad" = 1 ]; then
+            exit 1
+          fi
+          echo "every check passed"

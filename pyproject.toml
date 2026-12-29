@@ -1,0 +1,57 @@
+[build-system]
+build-backend = "uv_build"
+requires = [ "uv-build>=0.14.0,<0.15" ]
+
+[project]
+name = "configure-github-test"
+version = "0.0.0"
+description = "configure-github-test"
+readme = "README.md"
+authors = [ { name = "Michael I Chen", email = "michael.chen.0@gmail.com" } ]
+requires-python = ">=3.13"
+classifiers = [
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "loguru>=0.8.0",
+  "pandera[polars]>=0.37.1",
+  "plotly>=7.2.0",
+  "polars>=2.2.0",
+  "pydantic>=2.14.4",
+  "pydantic-settings>=2.16.4",
+  "pyyaml>=6.0.5",
+  "rich-argparse>=1.8",
+  "typer>=0.29.5",
+  "yapic-json>=1.9.5",
+]
+# scripts.example-script = "configure_github_test.bin.example_script:run_script"
+
+[dependency-groups]
+dev = [
+  "basedpyright>=1.40.2",
+  "nox[uv]>=2026.10.20",
+  "pip>=26.3.1",
+  "pre-commit>=4.7",
+  "prek>=0.6.2",
+  "pylint>=4.2.1",
+  "ruff>=0.17.8",
+  "types-pyyaml>=6.0.12.20261220",
+]
+test = [ "pytest>=9.2", "pytest-cov>=6.2.1", "pytest-xdist>=3.9.0" ]
+
+[tool.uv]
+default-groups = []
+package = true
+
+[[tool.uv.index]]
+name = "testpypi"
+url = "https://test.pypi.org/simple/"
+publish-url = "https://test.pypi.org/legacy/"
+explicit = true
+
+[tool.pyproject-fmt]
+# Dependabot writes X.Y.0; an autofix commit trimming it stops Dependabot rebasing.
+keep_full_version = true
+# The newest Python CI tests.
+max_supported_python = "3.13"

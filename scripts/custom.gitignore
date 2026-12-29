@@ -1,0 +1,5 @@
+# Repository-specific patterns, appended to the generated .gitignore by
+# scripts/concat-gitignores.sh.
+
+!scripts/lib/
+!scripts/lib/**

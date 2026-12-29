@@ -1,0 +1,59 @@
+---
+name: PR catchup
+
+# Merges main into each open, same-repository PR that is behind it and does not conflict,
+# using the published michen00/pr-catchup action, as the App when vars.APP_CLIENT_ID and
+# secrets.APP_PRIVATE_KEY are set. A merge made with GITHUB_TOKEN leaves the PR's runs
+# held for approval, and the action approves them.
+#
+# No schedule: a push to main by a person or the App starts this workflow. GitHub creates
+# no workflow run for a PR merged with GITHUB_TOKEN, which bot-automerge.yml uses unless
+# the App is set. After such a merge, run `gh workflow run pr-catchup.yml`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pr-catchup
+  cancel-in-progress: false
+
+jobs:
+  catchup:
+    # A dispatch runs this file from the dispatched ref, with write access, so only the
+    # default branch's copy may run.
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # actions approves the held runs, contents merges main, pull-requests lists the PRs.
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      # Missing or invalid App credentials fall back to GITHUB_TOKEN.
+      - name: Mint an App token, if one is configured
+        id: app-token
+        if: vars.APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Update behind PR branches
+        uses: michen00/pr-catchup@344764a9d676de7b766682fa423e59df56d15818 # v0.1.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # [dependabot skip] marks this commit as one Dependabot may discard. Without it,
+          # Dependabot stops rebasing its PR, so a later conflict needs `@dependabot recreate`.
+          commit-message: |-
+            chore: merge {base} into #{number}
+
+            [dependabot skip]
